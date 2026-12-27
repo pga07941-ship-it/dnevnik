@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Дневник тренировок</title>
+<meta name="claude:search" content="Дневник тренировок в зале для телефона: записываешь вес и повторы по трём дням, приложение подсказывает следующую нагрузку. Трекер прогресса.">
+<style>
+:root{--bg:#dce9fb;--card:#fff;--fg:#1d1d1b;--line:#ccc9c0;--acc:#1f6b4a;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c33;--card:#1a2b4a;--fg:#eee;--line:#3b5078;--acc:#6fcf9f;--on:#10251b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1c33;--card:#1a2b4a;--fg:#eee;--line:#3b5078;--acc:#6fcf9f;--on:#10251b;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+main{max-width:32rem;margin:auto;padding:1rem}
+nav,.row{display:flex;gap:.5rem;flex-wrap:nowrap}nav button{flex:1}
+button,input{font:inherit;padding:.6rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-width:0}
+button[aria-pressed=true],#save{background:var(--acc);color:var(--on)}
+section{background:var(--card);border-radius:10px;padding:.8rem;margin:.7rem 0}
+input{width:100%}small{display:block;margin:.2rem 0 .5rem}#save{width:100%}
+section{background:#000;color:#eee}section input{background:#111;color:#eee;border-color:#555;color-scheme:dark}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin:.5rem 0}.cal button{padding:.5rem 0}.cal button[aria-pressed=true]{background:#000;color:#fff;font-weight:700;border:2px solid #fff}
+.row .mt{flex:1;text-align:center}
+.cal small{margin:0;font-size:.65rem;white-space:nowrap}
+nav button{font-size:.85rem;padding:.5rem .2rem}
+details{margin:.4rem 0}summary{cursor:pointer;text-decoration:underline}a{color:#8ec5ff}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script></head><body><main>
+<h1>Дневник тренировок</h1>
+<nav></nav><div id="list"></div>
+<button id="save">Сохранить тренировку</button>
+<p><button id="wipe">Стереть все записи</button></p>
+<p id="msg" aria-live="polite"></p>
+<p><small>Вес подбирайте так, чтобы оставалось 1–3 повтора в запасе. При боли остановитесь.</small></p>
+<p style="text-align:center"><small>Сделано: Pluxer</small></p>
+</main><script>
+// название, подходы, мин, макс, есть вес
+const D=[
+[["Жим ногами",3,10,12,1],["Жим от груди в тренажёре",3,10,12,1],["Тяга верхнего блока",3,10,12,1],["Сгибания ног в тренажёре",3,10,12,1],["Разведения гантелей в стороны",2,12,15,1],["Планка (секунды)",3,15,30,0]],
+[["Сгибания ног в тренажёре",3,10,12,1],["Жим вверх в тренажёре",3,10,12,1],["Тяга горизонтального блока",3,10,12,1],["Разгибания ног в тренажёре",3,12,15,1],["Сгибания рук с гантелями",2,10,15,1],["Скручивания",3,10,15,0]],
+[["Жим ногами",3,12,15,1],["Сведения рук («бабочка»)",3,10,12,1],["Тяга в тренажёре с упором грудью",3,10,12,1],["Отведения ног сидя",3,12,15,1],["Разгибания рук на блоке",2,10,15,1],["Подъёмы на носки",3,12,15,1]]];
+const S={"Жим ногами":"20 кг","Жим от груди в тренажёре":"10 кг","Тяга верхнего блока":"15 кг","Сгибания ног в тренажёре":"10 кг","Разведения гантелей в стороны":"2 кг в каждой руке","Жим вверх в тренажёре":"5 кг","Тяга горизонтального блока":"15 кг","Разгибания ног в тренажёре":"10 кг","Сгибания рук с гантелями":"4 кг в каждой руке","Сведения рук («бабочка»)":"10 кг","Тяга в тренажёре с упором грудью":"10 кг","Отведения ног сидя":"15 кг","Разгибания рук на блоке":"5 кг","Подъёмы на носки":"10 кг"};
+let data={},day=0;
+const tg=window.Telegram&&Telegram.WebApp;
+const cloud=tg&&tg.initData&&tg.isVersionAtLeast("6.9")?tg.CloudStorage:null;
+if(tg){tg.ready();tg.expand()}
+try{data=JSON.parse(localStorage.getItem("log"))||{}}catch(e){}
+const nav=document.querySelector("nav"),list=document.getElementById("list"),msg=document.getElementById("msg");
+const key=e=>e[0]+" "+e[2]+"-"+e[3];
+let cal=[],month=new Date();month.setDate(1);
+try{cal=JSON.parse(localStorage.getItem("cal"))||[]}catch(e){}
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function saveCal(){cal=cal.sort().slice(-180);try{localStorage.setItem("cal",JSON.stringify(cal))}catch(e){msg.textContent="Браузер не дал сохранить."}if(cloud)cloud.setItem("cal",JSON.stringify(cal),err=>{if(err)msg.textContent="Не удалось сохранить в Telegram."});}
+function gap(){const t=iso(new Date()),p=cal.filter(d=>d<t).pop();return p?Math.round((Date.parse(t)-Date.parse(p))/864e5):null}
+function drawCal(){
+const y=month.getFullYear(),m=month.getMonth(),today=iso(new Date()),pre=iso(month).slice(0,8);
+let h='<div class="row"><button id="prev" aria-label="Предыдущий месяц">‹</button><b class="mt">'+month.toLocaleDateString("ru",{month:"long",year:"numeric"})+'</b><button id="next" aria-label="Следующий месяц">›</button></div><div class="cal">';
+h+=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(x=>"<span>"+x+"</span>").join("")+"<span></span>".repeat((month.getDay()+6)%7);
+for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const d=pre+String(i).padStart(2,"0");h+=`<button data-d="${d}" aria-pressed="${cal.includes(d)}" ${d>today?"disabled":""}>${i}<small>${{2:"День 1",4:"День 2",6:"День 3"}[new Date(y,m,i).getDay()]||"&nbsp;"}</small></button>`}
+list.innerHTML=h+"</div><p>План: вторник День 1, четверг День 2, суббота День 3. Нажмите на день, когда были в зале. Всего в этом месяце: "+cal.filter(d=>d.startsWith(pre)).length+".</p>";
+list.querySelector("#prev").onclick=()=>{month.setMonth(m-1);drawCal()};
+list.querySelector("#next").onclick=()=>{month.setMonth(m+1);drawCal()};
+list.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;cal=cal.includes(d)?cal.filter(x=>x!==d):[...cal,d];saveCal();drawCal()});
+}
+const M={"Жим ногами":"q g","Жим от груди в тренажёре":"c t","Тяга верхнего блока":"b i","Сгибания ног в тренажёре":"h","Разведения гантелей в стороны":"s","Планка (секунды)":"a","Ягодичный мост без веса":"g h","Жим вверх в тренажёре":"s t","Тяга горизонтального блока":"b i","Разгибания ног в тренажёре":"q","Сгибания рук с гантелями":"i","Скручивания":"a","Сведения рук («бабочка»)":"c","Тяга в тренажёре с упором грудью":"b i","Отведения ног сидя":"g","Разгибания рук на блоке":"t","Подъёмы на носки":"k"};
+const N={c:"грудь",b:"спина",s:"плечи",i:"бицепс",t:"трицепс",a:"пресс",q:"передняя часть бедра",h:"задняя часть бедра",g:"ягодицы",k:"икры"};
+function fig(name){
+const k=(M[name]||"").split(" "),names=k.map(x=>N[x]).filter(Boolean).join(", ");
+const r=(m,x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${k.includes(m)?"#ff4d4d":"#666"}"/>`;
+const body=(o,front)=>`<circle cx="${o+25}" cy="8" r="7" fill="#666"/>`
++[0,1].map(n=>r("s",o+(n?32:8),17,10,8)+r(front?"i":"t",o+(n?42:2),26,6,17)+r("",o+(n?43:1),45,5,15)+r(front?"q":"h",o+(n?26:15),front?57:66,9,front?27:18)+r(front?"":"k",o+(n?26:15),86,9,22)).join("")
++(front?r("c",o+14,19,22,12)+r("a",o+16,33,18,22):r("b",o+14,19,22,34)+r("g",o+14,55,22,10));
+return `<svg viewBox="0 0 120 120" width="110" height="110" role="img" aria-label="Работают: ${names}">${body(0,true)}${body(68,false)}<g fill="#bbb" font-size="8" text-anchor="middle"><text x="25" y="118">спереди</text><text x="93" y="118">сзади</text></g></svg><small>Работают: ${names}</small>`;
+}
+const H={"Жим ногами":"Спина и таз прижаты. Стопы на ширине плеч. Опускайте платформу, пока таз не отрывается, выжимайте, не защёлкивая колени. Упоры или фиксаторы проверьте заранее.",
+"Жим от груди в тренажёре":"Ручки на уровне середины груди, лопатки прижаты. Выжимайте вперёд без рывка, возвращайте медленно.",
+"Тяга верхнего блока":"Бёдра под валиками. Тяните рукоять к верху груди, локти вниз. Не тяните за голову и не раскачивайтесь.",
+"Сгибания ног в тренажёре":"Колени на уровне оси тренажёра. Сгибайте ноги плавно, таз не отрывайте, разгибайте медленно.",
+"Разведения гантелей в стороны":"Локти чуть согнуты. Поднимайте руки в стороны до уровня плеч, без раскачки.",
+"Планка (секунды)":"Локти под плечами, прямая линия от головы до пяток, опора на носки. Напрягите живот, дышите ровно, поясницу не прогибайте.",
+"Ягодичный мост без веса":"Лёжа на спине, колени согнуты, стопы на полу. Поднимайте таз, напрягая ягодицы, до прямой линии от плеч до колен, поясницу не прогибайте. Медленно опускайтесь.",
+"Жим вверх в тренажёре":"Спина прижата, ручки у плеч. Выжимайте вверх, не прогибая поясницу, опускайте медленно.",
+"Тяга горизонтального блока":"Сидите прямо, колени чуть согнуты. Тяните рукоять к низу живота, сводя лопатки, корпус не раскачивайте.",
+"Разгибания ног в тренажёре":"Колени у оси тренажёра. Разгибайте плавно, без удара в верхней точке, опускайте медленно.",
+"Сгибания рук с гантелями":"Локти у корпуса. Поднимайте гантели без раскачки, опускайте медленно.",
+"Скручивания":"Лёжа, колени согнуты. Поднимайте лопатки, поясница на полу. Шею руками не тяните.",
+"Сведения рук («бабочка»)":"Локти чуть согнуты, лопатки прижаты. Сводите руки перед грудью и не разводите слишком далеко назад.",
+"Тяга в тренажёре с упором грудью":"Грудь на упоре. Тяните ручки к себе, локти назад, плечи не поднимайте.",
+"Отведения ног сидя":"Спина прижата. Разводите ноги плавно и так же медленно возвращайте.",
+"Разгибания рук на блоке":"Локти прижаты к бокам. Двигаются только предплечья: разогните вниз и плавно верните.",
+"Подъёмы на носки":"Поднимайтесь на носки как можно выше, задержитесь на секунду и медленно опуститесь."};
+function how(n){return `<details><summary>Как делать</summary><p>${H[n]}</p><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(n.replace(" (секунды)","")+" техника выполнения")}">Найти видео на YouTube</a></details>`}
+function hint(e){
+const h=data[key(e)];if(!h)return e[4]?`Первый раз: попробуйте ${S[e[0]]}. Если тяжело, уменьшите, если совсем легко, чуть добавьте.`:"Первый раз: сделайте, сколько получается с хорошей техникой.";
+const l=h[h.length-1],top=l.r>=e[3];
+let n;
+const g=gap();
+if(g>=14)return `Перерыв ${g} дн. ${e[4]?"Возьмите вес легче: около "+Math.round(l.w*0.8*2)/2+" кг.":"Начните спокойнее, с меньшего числа повторов."}`;
+if(e[4])n=top?`попробуйте ${l.w+2.5} кг (или ближайший шаг)`:`оставьте ${l.w} кг и добавьте повтор`;
+else n=top?"усложните: чуть медленнее или ещё подход":"добавьте повтор или пару секунд";
+return `В прошлый раз: ${e[4]?l.w+" кг × ":""}${l.r}. Сегодня: ${n}.`;
+}
+function draw(){
+nav.innerHTML="";D.forEach((_,i)=>{const b=document.createElement("button");b.textContent="День "+(i+1);b.setAttribute("aria-pressed",i==day);b.onclick=()=>{day=i;msg.textContent="";draw()};nav.append(b)});
+const cb=document.createElement("button");cb.textContent="Календарь";cb.setAttribute("aria-pressed",day==3);cb.onclick=()=>{day=3;msg.textContent="";draw()};nav.append(cb);
+document.getElementById("save").hidden=day>2;
+if(day==3){drawCal();return}
+list.innerHTML=D[day].map(e=>`<section><b>${e[0]}</b><div>${fig(e[0])}</div>${how(e[0])}<small>${e[1]} × ${e[2]}–${e[3]}</small><small>${hint(e)}</small><div class="row">${e[4]?'<input class="w" type="number" inputmode="decimal" min="0" step="0.5" placeholder="вес, кг" aria-label="вес, кг">':''}<input class="r" type="number" inputmode="numeric" min="1" placeholder="повторения" aria-label="минимум повторов или секунд в подходе"></div></section>`).join("");
+}
+document.getElementById("save").onclick=()=>{
+let n=0;
+list.querySelectorAll("section").forEach((s,i)=>{const e=D[day][i],r=+s.querySelector(".r").value,w=s.querySelector(".w");
+if(r>0&&(!w||w.value!=="")){(data[key(e)]=data[key(e)]||[]).push({d:Date.now(),r,w:w?+w.value:0});n++}});
+if(!n){msg.textContent="Заполните вес и повторы хотя бы в одном упражнении.";return}
+let ok=true;try{localStorage.setItem("log",JSON.stringify(data))}catch(e){ok=false}
+if(cloud){ok=true;D[day].forEach(e=>{const h=data[key(e)];if(h)cloud.setItem(id(e),JSON.stringify(h.slice(-30)),err=>{if(err)msg.textContent="Не удалось сохранить в Telegram."})})}
+if(!cal.includes(iso(new Date()))){cal.push(iso(new Date()));saveCal()}
+draw();msg.textContent=ok?`Сохранено упражнений: ${n}.`:"Браузер не дал сохранить: записи пропадут после закрытия.";
+};
+const all=D.flat(),id=e=>"ex"+all.findIndex(x=>key(x)===key(e));
+draw();
+if(cloud){const btn=document.getElementById("save");btn.disabled=true;
+cloud.getItems([...new Set(all.map(id)),"cal"],(err,v)=>{
+if(err){msg.textContent="Не удалось загрузить записи. Закройте и откройте приложение снова.";return}
+all.forEach(e=>{try{if(v[id(e)])data[key(e)]=JSON.parse(v[id(e)])}catch(x){}});
+try{if(v.cal)cal=JSON.parse(v.cal)}catch(x){}
+btn.disabled=false;draw()})}
+const wipe=document.getElementById("wipe");let armed=false;
+wipe.onclick=()=>{
+if(!armed){armed=true;wipe.textContent="Нажмите ещё раз, чтобы стереть";setTimeout(()=>{armed=false;wipe.textContent="Стереть все записи"},4000);return}
+armed=false;wipe.textContent="Стереть все записи";data={};
+try{localStorage.removeItem("log");localStorage.removeItem("cal");cal=[]}catch(e){}
+if(cloud)cloud.removeItems([...all.map(id),"cal"],err=>{if(err)msg.textContent="Не удалось стереть в Telegram."});
+draw();msg.textContent="Записи стёрты.";
+};
+// ВСТАВЬТЕ МЕЖДУ КАВЫЧКАМИ АДРЕС ИЗ GOOGLE APPS SCRIPT
+const REG_URL="";
+(function(){
+if(!REG_URL)return;
+let saved="";try{saved=localStorage.getItem("name")||""}catch(e){}
+if(saved)return;
+const box=document.createElement("div");
+box.style.cssText="position:fixed;inset:0;background:var(--bg);padding:4rem 1rem;z-index:20;overflow:auto";
+box.innerHTML='<section><b>Регистрация</b><p><input id="rn" maxlength="40" placeholder="ваше имя" aria-label="ваше имя"></p><p>Имя увидит автор приложения (Pluxer). Записи тренировок ему не отправляются.</p><button id="rgo">Войти</button><p id="re"></p></section>';
+const show=()=>{document.body.append(box);
+box.querySelector("#rgo").onclick=async()=>{
+const n=box.querySelector("#rn").value.trim(),err=box.querySelector("#re"),b=box.querySelector("#rgo");
+if(!n){err.textContent="Введите имя.";return}
+b.disabled=true;err.textContent="Отправляю…";
+try{await fetch(REG_URL,{method:"POST",mode:"no-cors",body:n})}catch(e){err.textContent="Нет связи. Попробуйте ещё раз.";b.disabled=false;return}
+try{localStorage.setItem("name",n)}catch(e){}
+if(cloud)cloud.setItem("name",n);
+box.remove();
+}};
+if(cloud)cloud.getItem("name",(e,v)=>{if(!v)show()});else show();
+})();
+</script></body></html>
