@@ -3,11 +3,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Дневник тренировок</title>
 <meta name="claude:search" content="Дневник тренировок в зале для телефона: записываешь вес и повторы по трём дням, приложение подсказывает следующую нагрузку. Трекер прогресса.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap">
 <style>
 :root{--bg:#dce9fb;--card:#fff;--fg:#1d1d1b;--line:#ccc9c0;--acc:#1f6b4a;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c33;--card:#1a2b4a;--fg:#eee;--line:#3b5078;--acc:#6fcf9f;--on:#10251b;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0f1c33;--card:#1a2b4a;--fg:#eee;--line:#3b5078;--acc:#6fcf9f;--on:#10251b;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 Rubik,system-ui,sans-serif}
 main{max-width:32rem;margin:auto;padding:1rem}
 nav,.row{display:flex;gap:.5rem;flex-wrap:nowrap}nav button{flex:1}
 button,input{font:inherit;padding:.6rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-width:0}
@@ -21,8 +22,14 @@ section{background:#000;color:#eee}section input{background:#111;color:#eee;bord
 nav button{font-size:.85rem;padding:.5rem .2rem}
 details{margin:.4rem 0}summary{cursor:pointer;text-decoration:underline}a{color:#8ec5ff}
 </style>
-<script src="https://telegram.org/js/telegram-web-app.js"></script></head><body><main>
+<script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#1e3a8a">
+<meta name="apple-mobile-web-app-title" content="Тренировки">
+</head><body><main>
+<button id="color" type="button">🎨 Цвет фона</button>
 <h1>Дневник тренировок</h1>
+<p><button id="hard" type="button"></button></p>
 <nav></nav><div id="list"></div>
 <button id="save">Сохранить тренировку</button>
 <p><button id="wipe">Стереть все записи</button></p>
@@ -37,6 +44,11 @@ const D=[
 [["Жим ногами",3,12,15,1],["Сведения рук («бабочка»)",3,10,12,1],["Тяга в тренажёре с упором грудью",3,10,12,1],["Отведения ног сидя",3,12,15,1],["Разгибания рук на блоке",2,10,15,1],["Подъёмы на носки",3,12,15,1]]];
 const S={"Жим ногами":"20 кг","Жим от груди в тренажёре":"10 кг","Тяга верхнего блока":"15 кг","Сгибания ног в тренажёре":"10 кг","Разведения гантелей в стороны":"2 кг в каждой руке","Жим вверх в тренажёре":"5 кг","Тяга горизонтального блока":"15 кг","Разгибания ног в тренажёре":"10 кг","Сгибания рук с гантелями":"4 кг в каждой руке","Сведения рук («бабочка»)":"10 кг","Тяга в тренажёре с упором грудью":"10 кг","Отведения ног сидя":"15 кг","Разгибания рук на блоке":"5 кг","Подъёмы на носки":"10 кг"};
 let data={},day=0;
+const BG=["","#1e3a8a","#b71c1c","#1b5e20","#4a148c","#111111"];
+let bg=0;try{bg=+localStorage.getItem("bg")||0}catch(e){}
+function paint(){document.body.style.background=BG[bg]||"";document.body.style.color=BG[bg]?"#fff":""}
+document.getElementById("color").onclick=()=>{bg=(bg+1)%BG.length;paint();try{localStorage.setItem("bg",bg)}catch(e){}};
+paint();
 const tg=window.Telegram&&Telegram.WebApp;
 const cloud=tg&&tg.initData&&tg.isVersionAtLeast("6.9")?tg.CloudStorage:null;
 if(tg){tg.ready();tg.expand()}
@@ -46,14 +58,14 @@ const key=e=>e[0]+" "+e[2]+"-"+e[3];
 let cal=[],month=new Date();month.setDate(1);
 try{cal=JSON.parse(localStorage.getItem("cal"))||[]}catch(e){}
 const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-function saveCal(){cal=cal.sort().slice(-180);try{localStorage.setItem("cal",JSON.stringify(cal))}catch(e){msg.textContent="Браузер не дал сохранить."}if(cloud)cloud.setItem("cal",JSON.stringify(cal),err=>{if(err)msg.textContent="Не удалось сохранить в Telegram."});}
+function saveCal(){cal.sort();while(cal.length>240)cal.splice(0,3);try{localStorage.setItem("cal",JSON.stringify(cal))}catch(e){msg.textContent="Браузер не дал сохранить."}if(cloud)cloud.setItem("cal",JSON.stringify(cal),err=>{if(err)msg.textContent="Не удалось сохранить в Telegram."});}
 function gap(){const t=iso(new Date()),p=cal.filter(d=>d<t).pop();return p?Math.round((Date.parse(t)-Date.parse(p))/864e5):null}
 function drawCal(){
 const y=month.getFullYear(),m=month.getMonth(),today=iso(new Date()),pre=iso(month).slice(0,8);
 let h='<div class="row"><button id="prev" aria-label="Предыдущий месяц">‹</button><b class="mt">'+month.toLocaleDateString("ru",{month:"long",year:"numeric"})+'</b><button id="next" aria-label="Следующий месяц">›</button></div><div class="cal">';
 h+=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(x=>"<span>"+x+"</span>").join("")+"<span></span>".repeat((month.getDay()+6)%7);
-for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const d=pre+String(i).padStart(2,"0");h+=`<button data-d="${d}" aria-pressed="${cal.includes(d)}" ${d>today?"disabled":""}>${i}<small>${{2:"День 1",4:"День 2",6:"День 3"}[new Date(y,m,i).getDay()]||"&nbsp;"}</small></button>`}
-list.innerHTML=h+"</div><p>План: вторник День 1, четверг День 2, суббота День 3. Нажмите на день, когда были в зале. Всего в этом месяце: "+cal.filter(d=>d.startsWith(pre)).length+".</p>";
+for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const d=pre+String(i).padStart(2,"0");h+=`<button data-d="${d}" aria-pressed="${cal.includes(d)}" ${d>today?"disabled":""}>${i}<small>${cal.includes(d)?"День "+(cal.indexOf(d)%3+1):"&nbsp;"}</small></button>`}
+list.innerHTML=h+"</div><p>Отмеченные дни нумеруются по порядку: День 1, 2, 3 и снова 1. Нажмите на день, когда были в зале. Всего в этом месяце: "+cal.filter(d=>d.startsWith(pre)).length+".</p>";
 list.querySelector("#prev").onclick=()=>{month.setMonth(m-1);drawCal()};
 list.querySelector("#next").onclick=()=>{month.setMonth(m+1);drawCal()};
 list.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;cal=cal.includes(d)?cal.filter(x=>x!==d):[...cal,d];saveCal();drawCal()});
@@ -86,6 +98,10 @@ const H={"Жим ногами":"Спина и таз прижаты. Стопы 
 "Разгибания рук на блоке":"Локти прижаты к бокам. Двигаются только предплечья: разогните вниз и плавно верните.",
 "Подъёмы на носки":"Поднимайтесь на носки как можно выше, задержитесь на секунду и медленно опуститесь."};
 function how(n){return `<details><summary>Как делать</summary><p>${H[n]}</p><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(n.replace(" (секунды)","")+" техника выполнения")}">Найти видео на YouTube</a></details>`}
+let hard=0;try{hard=+localStorage.getItem("hard")||0}catch(e){}
+const hb=document.getElementById("hard"),label=()=>{hb.textContent="Усиленный режим: "+(hard?"вкл":"выкл");hb.setAttribute("aria-pressed",!!hard)};
+hb.onclick=()=>{hard=1-hard;try{localStorage.setItem("hard",hard)}catch(e){}label();draw()};label();
+const T={"Жим ногами":"платформа для жима ногами (Leg Press)","Жим от груди в тренажёре":"Chest Press","Тяга верхнего блока":"верхний блок (Lat Pulldown)","Сгибания ног в тренажёре":"Leg Curl","Разведения гантелей в стороны":"гантели, тренажёр не нужен","Планка (секунды)":"коврик, тренажёр не нужен","Жим вверх в тренажёре":"Shoulder Press","Тяга горизонтального блока":"нижний блок (Seated Cable Row)","Разгибания ног в тренажёре":"Leg Extension","Сгибания рук с гантелями":"гантели, тренажёр не нужен","Скручивания":"коврик, тренажёр не нужен","Сведения рук («бабочка»)":"«бабочка» (Pec Deck)","Тяга в тренажёре с упором грудью":"рычажная тяга с упором (Seated Row)","Отведения ног сидя":"тренажёр для отведения бедра (Hip Abductor)","Разгибания рук на блоке":"блочная стойка или кроссовер","Подъёмы на носки":"тренажёр для икр (Calf Raise)"};
 function hint(e){
 const h=data[key(e)];if(!h)return e[4]?`Первый раз: попробуйте ${S[e[0]]}. Если тяжело, уменьшите, если совсем легко, чуть добавьте.`:"Первый раз: сделайте, сколько получается с хорошей техникой.";
 const l=h[h.length-1],top=l.r>=e[3];
@@ -101,7 +117,7 @@ nav.innerHTML="";D.forEach((_,i)=>{const b=document.createElement("button");b.te
 const cb=document.createElement("button");cb.textContent="Календарь";cb.setAttribute("aria-pressed",day==3);cb.onclick=()=>{day=3;msg.textContent="";draw()};nav.append(cb);
 document.getElementById("save").hidden=day>2;
 if(day==3){drawCal();return}
-list.innerHTML=D[day].map(e=>`<section><b>${e[0]}</b><div>${fig(e[0])}</div>${how(e[0])}<small>${e[1]} × ${e[2]}–${e[3]}</small><small>${hint(e)}</small><div class="row">${e[4]?'<input class="w" type="number" inputmode="decimal" min="0" step="0.5" placeholder="вес, кг" aria-label="вес, кг">':''}<input class="r" type="number" inputmode="numeric" min="1" placeholder="повторения" aria-label="минимум повторов или секунд в подходе"></div></section>`).join("");
+list.innerHTML=D[day].map(e=>`<section><b>${e[0]}</b><small>Тренажёр: ${T[e[0]]}</small><div>${fig(e[0])}</div>${how(e[0])}<small>${e[1]+hard} × ${e[2]}–${e[3]}</small><small>${hint(e)}</small><div class="row">${e[4]?'<input class="w" type="number" inputmode="decimal" min="0" step="0.5" placeholder="вес, кг" aria-label="вес, кг">':''}<input class="r" type="number" inputmode="numeric" min="1" placeholder="повторения" aria-label="минимум повторов или секунд в подходе"></div></section>`).join("");
 }
 document.getElementById("save").onclick=()=>{
 let n=0;
@@ -150,4 +166,5 @@ box.remove();
 }};
 if(cloud)cloud.getItem("name",(e,v)=>{if(!v)show()});else show();
 })();
-</script></body></html>
+</script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+</body></html>
